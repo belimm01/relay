@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 @Component
 public class DeliveryProcessor {
@@ -20,6 +21,10 @@ public class DeliveryProcessor {
     static final String OUTCOME_DELIVERED = "delivered";
     static final String OUTCOME_RETRYING = "retrying";
     static final String OUTCOME_DEAD_LETTERED = "dead_lettered";
+
+    static final String ATTEMPT_LATENCY_METRIC = "relay.delivery.attempt";
+    static final String ATTEMPT_SUCCESS = "success";
+    static final String ATTEMPT_FAILURE = "failure";
 
     private final DeliveryRepository deliveries;
     private final DeliveryAttemptRepository attempts;
@@ -78,6 +83,7 @@ public class DeliveryProcessor {
 
         SendResult result = sender.send(destination, event);
         recordAttempt(delivery.getId(), attemptNo, result, now);
+        recordAttemptLatency(result);
 
         if (result.success()) {
             delivery.recordSuccess(result.statusCode(), now);
@@ -92,6 +98,12 @@ public class DeliveryProcessor {
 
     private void countOutcome(String outcome) {
         meters.counter(OUTCOME_METRIC, OUTCOME_TAG, outcome).increment();
+    }
+
+    private void recordAttemptLatency(SendResult result) {
+        String outcome = result.success() ? ATTEMPT_SUCCESS : ATTEMPT_FAILURE;
+        meters.timer(ATTEMPT_LATENCY_METRIC, OUTCOME_TAG, outcome)
+                .record(result.latencyMs(), TimeUnit.MILLISECONDS);
     }
 
     private void recordAttempt(UUID deliveryId, int attemptNo, SendResult result, Instant now) {
