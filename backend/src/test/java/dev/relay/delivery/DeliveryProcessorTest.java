@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -77,6 +78,10 @@ class DeliveryProcessorTest {
         assertThat(outcomeCount(DeliveryProcessor.OUTCOME_DELIVERED)).isEqualTo(1);
         assertThat(outcomeCount(DeliveryProcessor.OUTCOME_RETRYING)).isZero();
         assertThat(outcomeCount(DeliveryProcessor.OUTCOME_DEAD_LETTERED)).isZero();
+
+        assertThat(attemptLatencyCount(DeliveryProcessor.ATTEMPT_SUCCESS)).isEqualTo(1);
+        assertThat(attemptLatencyTotalMillis(DeliveryProcessor.ATTEMPT_SUCCESS)).isEqualTo(12);
+        assertThat(attemptLatencyCount(DeliveryProcessor.ATTEMPT_FAILURE)).isZero();
     }
 
     @Test
@@ -92,6 +97,10 @@ class DeliveryProcessorTest {
         assertThat(outcomeCount(DeliveryProcessor.OUTCOME_RETRYING)).isEqualTo(1);
         assertThat(outcomeCount(DeliveryProcessor.OUTCOME_DELIVERED)).isZero();
         assertThat(outcomeCount(DeliveryProcessor.OUTCOME_DEAD_LETTERED)).isZero();
+
+        assertThat(attemptLatencyCount(DeliveryProcessor.ATTEMPT_FAILURE)).isEqualTo(1);
+        assertThat(attemptLatencyTotalMillis(DeliveryProcessor.ATTEMPT_FAILURE)).isEqualTo(8);
+        assertThat(attemptLatencyCount(DeliveryProcessor.ATTEMPT_SUCCESS)).isZero();
     }
 
     @Test
@@ -118,6 +127,8 @@ class DeliveryProcessorTest {
         verify(sender, never()).send(any(), any());
 
         assertThat(outcomeCount(DeliveryProcessor.OUTCOME_DEAD_LETTERED)).isEqualTo(1);
+        assertThat(attemptLatencyCount(DeliveryProcessor.ATTEMPT_SUCCESS)).isZero();
+        assertThat(attemptLatencyCount(DeliveryProcessor.ATTEMPT_FAILURE)).isZero();
     }
 
     @Test
@@ -134,5 +145,14 @@ class DeliveryProcessorTest {
 
     private double outcomeCount(String outcome) {
         return meters.counter(DeliveryProcessor.OUTCOME_METRIC, DeliveryProcessor.OUTCOME_TAG, outcome).count();
+    }
+
+    private long attemptLatencyCount(String outcome) {
+        return meters.timer(DeliveryProcessor.ATTEMPT_LATENCY_METRIC, DeliveryProcessor.OUTCOME_TAG, outcome).count();
+    }
+
+    private double attemptLatencyTotalMillis(String outcome) {
+        return meters.timer(DeliveryProcessor.ATTEMPT_LATENCY_METRIC, DeliveryProcessor.OUTCOME_TAG, outcome)
+                .totalTime(TimeUnit.MILLISECONDS);
     }
 }
